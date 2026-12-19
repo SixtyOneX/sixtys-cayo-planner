@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sixty's Cayo Perico loot planner</title>
+<meta name="claude:search" content="A one-screen checklist planner for the Cayo Perico heist in GTA Online. Pick your crew size, tick the secondary loot you found and how many stacks of each, and it shows how each player's bag fills, the estimated payout and who takes what. A settings dropdown lets you edit the bag fill percentages and dollar values after a patch, lock them in or reset to default. Also known as a loot bag calculator or heist loot optimizer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one screen. Left column holds crew size and editable loot settings, then loot and bags as equal boxes, who-takes-what across the bottom */
+:root{
+  --bg:#f4f1ea; --surface:#ffffff; --ink:#1b2a2f; --muted:#5d6d72; --line:#dcd8cc; --accent:#0e7c7b;
+  --c-gold:#c8971a; --c-cocaine:#2f78d6; --c-weed:#3a9658; --c-paintings:#8a58c4; --c-cash:#74828d;
+  --warn:#b4531a; --font-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif; --font-body:"Barlow",system-ui,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10191c; --surface:#18262a; --ink:#e8efef; --muted:#9fb0b4; --line:#2b3d42; --accent:#3cc2bf;
+    --c-gold:#e0b13a; --c-cocaine:#5b9bf0; --c-weed:#54b873; --c-paintings:#a982dc; --c-cash:#93a0aa; --warn:#e08a52;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10191c; --surface:#18262a; --ink:#e8efef; --muted:#9fb0b4; --line:#2b3d42; --accent:#3cc2bf;
+  --c-gold:#e0b13a; --c-cocaine:#5b9bf0; --c-weed:#54b873; --c-paintings:#a982dc; --c-cash:#93a0aa; --warn:#e08a52;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.4}
+main{height:100%;max-width:1320px;margin:0 auto;padding:12px 16px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+header{display:flex;align-items:baseline;gap:4px 16px;flex-wrap:wrap}
+h1{font-family:var(--font-display);font-size:34px;line-height:1;margin:0;letter-spacing:.01em}
+h2,summary{font-family:var(--font-display);font-size:19px;margin:0;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+.sub{margin:0;color:var(--muted);font-size:14px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.panels{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,1fr);gap:12px;min-height:0}
+.panels>section,.side>section{min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.side{display:flex;flex-direction:column;gap:12px;min-height:0}
+.side>section.settings{display:block;overflow-y:auto}
+.scroll{flex:1;min-height:0;overflow-y:auto;padding-right:2px}
+
+.seg{display:flex;flex-direction:column;gap:8px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{display:grid;place-items:center;padding:12px 8px;text-align:center;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600;font-size:18px}
+.seg input:checked+label{background:var(--accent);border-color:var(--accent);color:#fff}
+.seg input:focus-visible+label,input[type=checkbox]:focus-visible,input[type=number]:focus-visible,.btn:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{margin:10px 0 0;color:var(--muted);font-size:13px}
+
+summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-bottom:3px}
+details[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px}
+.badge{font-family:var(--font-body);font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;padding:2px 8px;border-radius:999px;background:var(--accent);color:#fff}
+.srow{margin-top:12px}
+.sname{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.sfields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;margin-top:4px}
+.sfield{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.sfield input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px}
+.sbtns{display:flex;gap:8px;margin-top:14px}
+.btn{flex:1;font:inherit;font-size:15px;font-weight:600;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.serr{margin:10px 0 0;padding:8px 10px;border-left:4px solid var(--warn);background:var(--bg);font-size:13px}
+
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.loot{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 12px;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.loot input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent);margin:0;cursor:pointer}
+.loot-name{display:flex;align-items:center;gap:8px;font-weight:600;font-size:18px;cursor:pointer}
+.sw{width:12px;height:12px;border-radius:3px;background:var(--c);display:inline-block;flex:none}
+.meta{grid-column:2;color:var(--muted);font-size:13px}
+.count{grid-column:3;grid-row:1 / span 2;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.count input{width:60px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;text-align:center}
+.loot.off .count,.loot.off .meta{opacity:.45}
+.rank{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;font-weight:500}
+
+.total{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.big{font-family:var(--font-display);font-size:48px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.total span{color:var(--muted);font-size:14px}
+.player{margin-top:10px}
+.player-head{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-variant-numeric:tabular-nums}
+.player-head b{font-weight:600}
+.bar{display:flex;height:18px;margin-top:4px;border-radius:6px;background:var(--bg);border:1px solid var(--line);overflow:hidden;gap:2px}
+.bar i{display:block;height:100%;background:var(--c)}
+.pdetail{margin-top:2px;font-size:13px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.warn{margin:10px 0 0;padding:8px 12px;border-left:4px solid var(--warn);background:var(--bg);font-size:14px}
+
+.plan-wrap{max-height:38vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.plan-head{display:flex;align-items:baseline;gap:4px 16px;flex-wrap:wrap}
+.plan-head .hint{margin:0}
+.plan-body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.takes{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.take{padding:10px;border:1px solid var(--line);border-radius:8px}
+.take .player-head b{font-size:16px}
+.what{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:500}
+.why{margin-top:6px;color:var(--muted);font-size:13px}
+.notes{list-style:disc;margin:0;padding-left:20px;gap:4px;font-size:14px;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .2s}}
+
+@media (max-width:900px),(max-height:620px){
+  html,body{height:auto}
+  main{height:auto;display:flex;flex-direction:column}
+  .panels{grid-template-columns:minmax(0,1fr)}
+  .panels>section,.side>section,.side>section.settings{overflow:visible}
+  .scroll{overflow:visible}
+  .seg{flex-direction:row}
+  .plan-wrap{max-height:none;overflow:visible}
+  .plan-body{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:480px){.loot{grid-template-columns:auto 1fr}.count{grid-column:1 / -1;grid-row:auto}.big{font-size:40px}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sixty's Cayo Perico loot planner</h1>
+    <p class="sub">Tick what spawned, set how many stacks you found, and see how to fill every bag.</p>
+  </header>
+
+  <div class="panels">
+    <div class="side">
+      <section aria-labelledby="h-crew">
+        <h2 id="h-crew">Crew size</h2>
+        <div class="seg" role="radiogroup" aria-labelledby="h-crew">
+          <input type="radio" name="crew" id="crew-2" value="2" checked><label for="crew-2">2 players</label>
+          <input type="radio" name="crew" id="crew-3" value="3"><label for="crew-3">3 players</label>
+          <input type="radio" name="crew" id="crew-4" value="4"><label for="crew-4">4 players</label>
+        </div>
+      </section>
+
+      <section class="settings" aria-label="Loot settings">
+        <details id="settings">
+          <summary>Loot settings <span class="badge" id="s-badge" hidden>Custom</span></summary>
+          <p class="hint" style="margin-top:8px">If a patch changes a bag fill percentage or a value, edit it here and lock it in.</p>
+          <div class="srow" style="--c:var(--c-gold)">
+            <div class="sname"><i class="sw"></i>Gold</div>
+            <div class="sfields">
+              <label class="sfield">Bag fill % per stack<input type="number" id="s-fill-gold" step="0.1" min="0.1" max="100" inputmode="decimal"></label>
+              <label class="sfield">$ per stack<input type="number" id="s-val-gold" step="1000" min="0" inputmode="numeric"></label>
+            </div>
+          </div>
+          <div class="srow" style="--c:var(--c-cocaine)">
+            <div class="sname"><i class="sw"></i>Cocaine</div>
+            <div class="sfields">
+              <label class="sfield">Bag fill % per stack<input type="number" id="s-fill-cocaine" step="0.1" min="0.1" max="100" inputmode="decimal"></label>
+              <label class="sfield">$ per stack<input type="number" id="s-val-cocaine" step="1000" min="0" inputmode="numeric"></label>
+            </div>
+          </div>
+          <div class="srow" style="--c:var(--c-weed)">
+            <div class="sname"><i class="sw"></i>Weed</div>
+            <div class="sfields">
+              <label class="sfield">Bag fill % per stack<input type="number" id="s-fill-weed" step="0.1" min="0.1" max="100" inputmode="decimal"></label>
+              <label class="sfield">$ per stack<input type="number" id="s-val-weed" step="1000" min="0" inputmode="numeric"></label>
+            </div>
+          </div>
+          <div class="srow" style="--c:var(--c-paintings)">
+            <div class="sname"><i class="sw"></i>Paintings</div>
+            <div class="sfields">
+              <label class="sfield">Bag fill % per stack<input type="number" id="s-fill-paintings" step="0.1" min="0.1" max="100" inputmode="decimal"></label>
+              <label class="sfield">$ per stack<input type="number" id="s-val-paintings" step="1000" min="0" inputmode="numeric"></label>
+            </div>
+          </div>
+          <div class="srow" style="--c:var(--c-cash)">
+            <div class="sname"><i class="sw"></i>Cash</div>
+            <div class="sfields">
+              <label class="sfield">Bag fill % per stack<input type="number" id="s-fill-cash" step="0.1" min="0.1" max="100" inputmode="decimal"></label>
+              <label class="sfield">$ per stack<input type="number" id="s-val-cash" step="1000" min="0" inputmode="numeric"></label>
+            </div>
+          </div>
+          <div class="sbtns">
+            <button type="button" class="btn primary" id="s-lock">Lock in</button>
+            <button type="button" class="btn" id="s-default">Default</button>
+          </div>
+          <p class="serr" id="s-err" hidden></p>
+          <p class="hint" id="s-status"></p>
+        </details>
+      </section>
+    </div>
+
+    <section aria-labelledby="h-loot">
+      <h2 id="h-loot">What did you find?</h2>
+      <div class="scroll">
+        <ul>
+          <li class="loot" id="row-gold" style="--c:var(--c-gold)">
+            <input type="checkbox" id="has-gold" checked aria-label="Gold found">
+            <label for="has-gold" class="loot-name"><span class="sw"></span>Gold <span class="rank" id="rank-gold">#1</span></label>
+            <span class="meta" id="meta-gold"></span>
+            <label class="count" for="n-gold">Stacks <input type="number" id="n-gold" min="0" max="20" value="3" inputmode="numeric"></label>
+          </li>
+          <li class="loot" id="row-cocaine" style="--c:var(--c-cocaine)">
+            <input type="checkbox" id="has-cocaine" checked aria-label="Cocaine found">
+            <label for="has-cocaine" class="loot-name"><span class="sw"></span>Cocaine <span class="rank" id="rank-cocaine">#2</span></label>
+            <span class="meta" id="meta-cocaine"></span>
+            <label class="count" for="n-cocaine">Stacks <input type="number" id="n-cocaine" min="0" max="20" value="4" inputmode="numeric"></label>
+          </li>
+          <li class="loot" id="row-weed" style="--c:var(--c-weed)">
+            <input type="checkbox" id="has-weed" aria-label="Weed found">
+            <label for="has-weed" class="loot-name"><span class="sw"></span>Weed <span class="rank" id="rank-weed">#3</span></label>
+            <span class="meta" id="meta-weed"></span>
+            <label class="count" for="n-weed">Stacks <input type="number" id="n-weed" min="0" max="20" value="2" inputmode="numeric"></label>
+          </li>
+          <li class="loot" id="row-paintings" style="--c:var(--c-paintings)">
+            <input type="checkbox" id="has-paintings" aria-label="Paintings found">
+            <label for="has-paintings" class="loot-name"><span class="sw"></span>Paintings <span class="rank" id="rank-paintings">#4</span></label>
+            <span class="meta" id="meta-paintings"></span>
+            <label class="count" for="n-paintings">Stacks <input type="number" id="n-paintings" min="0" max="20" value="2" inputmode="numeric"></label>
+          </li>
+          <li class="loot" id="row-cash" style="--c:var(--c-cash)">
+            <input type="checkbox" id="has-cash" aria-label="Cash found">
+            <label for="has-cash" class="loot-name"><span class="sw"></span>Cash <span class="rank" id="rank-cash">#5</span></label>
+            <span class="meta" id="meta-cash"></span>
+            <label class="count" for="n-cash">Stacks <input type="number" id="n-cash" min="0" max="20" value="4" inputmode="numeric"></label>
+          </li>
+        </ul>
+        <p class="hint">The starting stack counts are an example. Change them to match your run. Rank is by value per full bag.</p>
+        <p class="hint">Default values use the midpoint of the ranges community calculators list after Title Update 1.73 (July 2026). Rockstar hasn't confirmed them and they can shift with each patch, so edit them under Loot settings. A weaker primary target also raises secondary values (Tequila +20%, Ruby Necklace +10%, Bearer Bonds +5%). The office safe takes no bag space, so always grab it.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-result" aria-live="polite">
+      <h2 id="h-result">Your bags</h2>
+      <div class="scroll">
+        <div class="total"><div class="big" id="total">$0</div><span id="total-note"></span></div>
+        <div id="players"></div>
+        <div class="legend" id="legend"></div>
+        <p class="warn" id="warn" hidden></p>
+      </div>
+    </section>
+  </div>
+
+  <section class="plan-wrap" aria-labelledby="h-plan">
+    <div class="plan-head">
+      <h2 id="h-plan">Who takes what</h2>
+      <p class="hint">Best split for money: the highest value loot goes into the bags first, so nobody carries cash while gold or cocaine is still on the island.</p>
+    </div>
+    <div class="plan-body">
+      <div id="plan"></div>
+      <div id="notes"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var KEY='cayo-loot-settings-v1';
+  var DEFAULTS={
+    gold:{fill:200/3,s:297750},
+    cocaine:{fill:50,s:180225},
+    weed:{fill:37.5,s:119475},
+    paintings:{fill:50,s:151875},
+    cash:{fill:25,s:72900}
+  };
+  var LOOT=[
+    {id:'gold',name:'Gold',cv:'--c-gold'},
+    {id:'cocaine',name:'Cocaine',cv:'--c-cocaine'},
+    {id:'weed',name:'Weed',cv:'--c-weed'},
+    {id:'paintings',name:'Paintings',cv:'--c-paintings'},
+    {id:'cash',name:'Cash',cv:'--c-cash'}
+  ];
+  var ORDER=LOOT.slice();
+  var $=function(i){return document.getElementById(i)};
+  var money=function(n){return '$'+Math.round(n).toLocaleString('en-US')};
+  var num=function(n){return (Math.round(n*10)/10).toString()};
+  var shown=function(f){return Math.round(f*10)/10};
+
+  function setDefaults(){
+    LOOT.forEach(function(l){l.fill=DEFAULTS[l.id].fill;l.s=DEFAULTS[l.id].s});
+  }
+  function recalc(){
+    LOOT.forEach(function(l){l.full=l.s*100/l.fill});
+    ORDER=LOOT.slice().sort(function(a,b){return b.full-a.full});
+  }
+  function isCustom(){
+    return LOOT.some(function(l){return l.fill!==DEFAULTS[l.id].fill||l.s!==DEFAULTS[l.id].s});
+  }
+  function saveSettings(){
+    try{
+      if(isCustom()){
+        var o={};LOOT.forEach(function(l){o[l.id]={fill:l.fill,s:l.s}});
+        localStorage.setItem(KEY,JSON.stringify(o));
+      }else{localStorage.removeItem(KEY)}
+    }catch(e){}
+  }
+  function loadSettings(){
+    try{
+      var o=JSON.parse(localStorage.getItem(KEY)||'null');
+      if(!o)return;
+      LOOT.forEach(function(l){
+        var x=o[l.id];
+        if(x&&x.fill>0&&x.fill<=100&&x.s>=0){l.fill=x.fill;l.s=x.s}
+      });
+    }catch(e){}
+  }
+  function fillInputs(){
+    LOOT.forEach(function(l){
+      $('s-fill-'+l.id).value=shown(l.fill);
+      $('s-val-'+l.id).value=Math.round(l.s);
+    });
+  }
+  function refreshRows(){
+    LOOT.forEach(function(l){
+      var m=num(l.fill)+'% per stack · '+money(l.s)+' per stack · '+money(l.full)+' per full bag';
+      if(l.id==='gold')m+=' · needs two players at the door';
+      $('meta-'+l.id).textContent=m;
+      $('rank-'+l.id).textContent='#'+(ORDER.indexOf(l)+1);
+    });
+    var c=isCustom();
+    $('s-badge').hidden=!c;
+    $('s-status').textContent=c?'Using your values. Default restores the community numbers.':'Using the default values.';
+  }
+  function lockIn(){
+    var err='',next={};
+    LOOT.forEach(function(l){
+      var f=parseFloat($('s-fill-'+l.id).value),s=parseFloat($('s-val-'+l.id).value);
+      if(!err&&!(f>0&&f<=100))err='Bag fill % for '+l.name.toLowerCase()+' must be between 0.1 and 100.';
+      if(!err&&!(s>=0))err='$ per stack for '+l.name.toLowerCase()+' must be 0 or more.';
+      next[l.id]={f:f,s:s};
+    });
+    var box=$('s-err');
+    if(err){box.textContent=err;box.hidden=false;return}
+    box.hidden=true;
+    LOOT.forEach(function(l){
+      var d=DEFAULTS[l.id],n=next[l.id];
+      l.fill=Math.abs(n.f-shown(d.fill))<1e-9?d.fill:n.f;
+      l.s=n.s;
+    });
+    recalc();saveSettings();refreshRows();render();
+  }
+  function resetDefaults(){
+    setDefaults();recalc();fillInputs();$('s-err').hidden=true;saveSettings();refreshRows();render();
+  }
+
+  function render(){
+    var crew=parseInt(document.querySelector('input[name=crew]:checked').value,10);
+    var supply={};
+    LOOT.forEach(function(l){
+      var on=$('has-'+l.id).checked;
+      var n=Math.max(0,Math.min(20,parseFloat($('n-'+l.id).value)||0));
+      $('row-'+l.id).classList.toggle('off',!on);
+      supply[l.id]=on?n*l.fill:0;
+    });
+
+    var players=[];
+    for(var p=0;p<crew;p++){
+      var room=100,take=[];
+      ORDER.forEach(function(l){
+        var t=Math.min(room,supply[l.id]);
+        if(t>0.001){take.push({l:l,t:t});room-=t;supply[l.id]-=t;}
+      });
+      players.push({take:take,filled:100-room});
+    }
+
+    var value=0,filled=0;
+    players.forEach(function(pl){
+      pl.value=pl.take.reduce(function(s,x){return s+x.t*x.l.full/100},0);
+      value+=pl.value;filled+=pl.filled;
+    });
+    var cap=crew*100;
+    $('total').textContent=money(value);
+    $('total-note').textContent='secondary loot for the team, bags '+num(filled/cap*100)+'% full';
+
+    var html='';
+    players.forEach(function(pl,i){
+      var segs=pl.take.map(function(x){
+        return '<i style="width:'+x.t+'%;--c:var('+x.l.cv+')" title="'+x.l.name+'"></i>';
+      }).join('');
+      var detail=pl.take.length?pl.take.map(function(x){return num(x.t/x.l.fill)+' '+x.l.name.toLowerCase()}).join(' + '):'Nothing assigned';
+      html+='<div class="player"><div class="player-head"><b>Player '+(i+1)+'</b><span>'+num(pl.filled)+'% · '+money(pl.value)+'</span></div>'+
+        '<div class="bar" role="img" aria-label="Player '+(i+1)+' bag '+num(pl.filled)+' percent full">'+segs+'</div>'+
+        '<div class="pdetail">'+detail+' (stacks)</div></div>';
+    });
+    $('players').innerHTML=html;
+
+    var used={};
+    players.forEach(function(pl,i){pl.take.forEach(function(x){
+      var u=used[x.l.id]||(used[x.l.id]={l:x.l,who:[],stacks:0});
+      u.who.push(i+1);u.stacks+=x.t/x.l.fill;
+    })});
+    var usedList=ORDER.filter(function(l){return used[l.id]}).map(function(l){return used[l.id]});
+
+    $('legend').innerHTML=usedList.map(function(u){
+      return '<span><i class="sw" style="--c:var('+u.l.cv+')"></i>'+u.l.name+'</span>';
+    }).join('');
+
+    var warn=$('warn');
+    if(!usedList.length){
+      warn.hidden=false;warn.textContent='Tick at least one loot type and enter how many stacks you found.';
+    }else if(filled<cap-0.05){
+      warn.hidden=false;
+      warn.textContent='The team falls short by '+num((cap-filled)/100)+' of a bag in total. Scout more stacks, or tick cash to top the bags off.';
+    }else{warn.hidden=true}
+
+    var stackWord=function(n){return num(n)==='1'?'stack':'stacks'};
+    var cards='';
+    players.forEach(function(pl,i){
+      if(!pl.take.length){
+        cards+='<div class="take"><div class="player-head"><b>Player '+(i+1)+' takes</b><span>$0</span></div><div class="why">Nothing left for this player. Help the others or grab the office safe.</div></div>';
+        return;
+      }
+      var chips=pl.take.map(function(x){
+        var n=x.t/x.l.fill;
+        return '<span class="chip"><i class="sw" style="--c:var('+x.l.cv+')"></i>'+num(n)+' '+x.l.name.toLowerCase()+' '+stackWord(n)+'</span>';
+      }).join('');
+      var why='';
+      if(used.gold&&pl.take.some(function(x){return x.l.id==='gold'})){
+        var mates=used.gold.who.filter(function(n){return n!==i+1}).map(function(n){return 'player '+n});
+        why='Gold doors need two players, one on each side. '+(mates.length?'Open them with '+mates.join(' or ')+'.':'Pair up with a teammate at the door.');
+      }
+      cards+='<div class="take"><div class="player-head"><b>Player '+(i+1)+' takes</b><span>'+money(pl.value)+'</span></div><div class="what">'+chips+'</div>'+(why?'<div class="why">'+why+'</div>':'')+'</div>';
+    });
+
+    var notes=[];
+    usedList.forEach(function(u){
+      var who=u.who.map(function(n){return 'player '+n}).join(', ');
+      if(u.l.id==='gold'){
+        notes.push('Gold first: '+who+' take about '+num(u.stacks)+' stacks between them. Gold doors need two players, one on each side, so pair up.');
+      }else{
+        notes.push(u.l.name+': '+who+(u.who.length>1?' take':' takes')+' about '+num(u.stacks)+' '+stackWord(u.stacks)+'.');
+      }
+    });
+    var left=ORDER.filter(function(l){return supply[l.id]>0.05}).map(function(l){
+      var n=supply[l.id]/l.fill;
+      return num(n)+' '+l.name.toLowerCase()+' '+stackWord(n);
+    });
+    if(left.length&&filled>=cap-0.05){notes.push('Leave these behind, every bag is already full: '+left.join(', ')+'.')}
+    if(crew===4&&used.gold&&usedList.length>1){notes.push('With four players, run the gold pair and the other pair at the same time to save time.')}
+    notes.push('Grab the office safe too. It takes no bag space.');
+    notes.push('Check that every bag shows 100% before you head for the exit.');
+
+    if(usedList.length){
+      $('plan').innerHTML='<div class="takes">'+cards+'</div>';
+      $('notes').innerHTML='<ul class="notes">'+notes.map(function(s){return '<li>'+s+'</li>'}).join('')+'</ul>';
+    }else{
+      $('plan').innerHTML='<p class="hint" style="margin:0">Pick your loot above to get a plan.</p>';
+      $('notes').innerHTML='';
+    }
+  }
+
+  setDefaults();
+  loadSettings();
+  recalc();
+  fillInputs();
+  refreshRows();
+  $('s-lock').addEventListener('click',lockIn);
+  $('s-default').addEventListener('click',resetDefaults);
+  document.addEventListener('input',render);
+  document.addEventListener('change',render);
+  render();
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
