@@ -272,6 +272,8 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
 @media (min-width:1001px) and (min-height:621px){.dash header .sub{display:none}.dash header{align-items:center}.dash h1{font-size:28px;white-space:nowrap}.dash .saves{position:relative}.dash .saves-msg{position:absolute;right:0;top:100%;margin-top:2px}}
 .slot-name{width:84px}
 @media (min-width:1700px){.dash header{flex-wrap:nowrap}.dash .saves{flex-wrap:nowrap}}
+.grabs .gsep{list-style:none;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--hud);margin:6px 0 2px}
+.grabs .gsep:first-child{margin-top:0}
 </style>
 </head>
 <body>
@@ -438,12 +440,13 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
         <div id="players"></div>
         <div class="legend" id="legend"></div>
         <p class="warn" id="warn" hidden></p>
+        <p class="why" id="hang-note" hidden></p>
       </div>
     </section>
   <section class="plan-wrap" aria-labelledby="h-plan">
     <div class="plan-head">
       <h2 id="h-plan"><span class="step">5</span>Who takes what</h2>
-      <p class="hint">Highest value loot goes in the bags first. Room numbers match the P tags on the map.</p>
+      <p class="hint">Compound loot fills the bags first, highest value first. The hangars are only used if bags still have room. Room numbers match the P tags on the map.</p>
     </div>
     <div class="plan-body">
       <div id="plan"></div>
@@ -558,31 +561,50 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
     // Paintings can only be taken whole, so try every painting count and keep the best payout
     var PT=LOOT.filter(function(l){return l.id==='paintings'})[0],pf=PT.fill;
     var DIV=ORDER.filter(function(l){return l!==PT});
-    var perBag=Math.floor(100/pf+1e-9),pAvail=Math.floor(supply.paintings/pf+1e-9);
-    var maxK=Math.min(pAvail,crew*perBag),bestK=0,bestV=-1;
-    for(var K=0;K<=maxK;K++){
-      var cap=crew*100-K*pf,v=K*PT.s;
-      DIV.forEach(function(l){var t=Math.min(cap,supply[l.id]);v+=t*l.full/100;cap-=t});
-      if(v>bestV+0.5){bestV=v;bestK=K}
+    function fillBags(sup,rooms,takes){
+      var slots=rooms.reduce(function(a,r){return a+Math.floor(r/pf+1e-9)},0),capT=rooms.reduce(function(a,r){return a+r},0);
+      var maxK=Math.min(Math.floor(sup.paintings/pf+1e-9),slots),bestK=0,bestV=-1;
+      for(var K=0;K<=maxK;K++){
+        var cap=capT-K*pf,v=K*PT.s;
+        DIV.forEach(function(l){var t=Math.min(cap,sup[l.id]);v+=t*l.full/100;cap-=t});
+        if(v>bestV+0.5){bestV=v;bestK=K}
+      }
+      var left=bestK;
+      for(var p=rooms.length-1;p>=0&&left>0;p--){
+        var k=0;while(left>0&&rooms[p]>=pf-1e-9){rooms[p]-=pf;left--;k++}
+        if(k)takes[p].push({l:PT,t:k*pf});
+      }
+      sup.paintings-=bestK*pf;
+      for(var p=0;p<rooms.length;p++){
+        DIV.forEach(function(l){
+          var t=Math.min(rooms[p],sup[l.id]);
+          if(t>0.001){takes[p].push({l:l,t:t});rooms[p]-=t;sup[l.id]-=t;}
+        });
+      }
     }
-    var rooms=[],takes=[];
+    // Fill bags from the compound (mansion) rooms ticked on the map first. Only what's still empty goes to the hangars.
+    var cCount={},anyC=false;
+    R.spots.forEach(function(sp){if(sp.on&&sp.map==='c')sp.items.forEach(function(t){cCount[t]=(cCount[t]||0)+1;anyC=true})});
+    var sup1={},rooms=[],takes=[];
+    LOOT.forEach(function(l){sup1[l.id]=Math.min(supply[l.id],(cCount[l.id]||0)*l.fill)});
+    var start1={};for(var k1 in sup1)start1[k1]=sup1[k1];
     for(var p=0;p<crew;p++){rooms.push(100);takes.push([])}
-    var left=bestK;
-    for(var p=crew-1;p>=0&&left>0;p--){
-      var k=0;while(left>0&&rooms[p]>=pf-1e-9){rooms[p]-=pf;left--;k++}
-      if(k)takes[p].push({l:PT,t:k*pf});
-    }
-    supply.paintings-=bestK*pf;
+    fillBags(sup1,rooms,takes);
+    var cFill=crew*100-rooms.reduce(function(a,r){return a+r},0);
+    LOOT.forEach(function(l){supply[l.id]-=start1[l.id]-sup1[l.id]});
+    fillBags(supply,rooms,takes);
+    var hFill=crew*100-rooms.reduce(function(a,r){return a+r},0)-cFill;
     var players=[];
     for(var p=0;p<crew;p++){
-      var room=rooms[p],take=takes[p];
-      DIV.forEach(function(l){
-        var t=Math.min(room,supply[l.id]);
-        if(t>0.001){take.push({l:l,t:t});room-=t;supply[l.id]-=t;}
-      });
+      var take=[];
+      takes[p].forEach(function(x){var e=take.filter(function(y){return y.l===x.l})[0];if(e)e.t+=x.t;else take.push({l:x.l,t:x.t})});
       take.sort(function(a,b){return ORDER.indexOf(a.l)-ORDER.indexOf(b.l)});
-      players.push({take:take,filled:100-room});
+      players.push({take:take,filled:100-rooms[p]});
     }
+    var hn=$('hang-note'),hAreas=R.spots.some(function(sp){return sp.map==='h'&&sp.on&&sp.items.length});
+    if(!anyC){hn.hidden=true}
+    else if(hFill<0.05){hn.hidden=false;hn.textContent='The compound fills every bag, so nobody needs to go to the hangars.'}
+    else{hn.hidden=false;hn.textContent='The compound can only fill '+num(cFill/100)+' of '+crew+' bags, so '+(hAreas?'the hangars top up the rest ('+num(hFill/100)+' of a bag). Hit the hangars first, then the compound.':'top up the rest from the hangars ('+num(hFill/100)+' of a bag). Tick the hangar areas with loot.')}
 
     var value=0,filled=0;
     players.forEach(function(pl){
@@ -817,7 +839,7 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
         var b=bySpot.filter(function(x){return x.s===s})[0];
         r.stops.push({s:s,text:lootName(s.t),note:(s.t==='paintings'?'whole painting, before your bag fills':b.n>0.95?'take it all':'take about '+num(b.n)+' of the stack')+(s.t==='gold'&&mates.length?', open the door with '+mates.join(' or '):'')});
       });
-      r.stops.sort(function(a,b){var ra=ORDER.indexOf(LOOT.filter(function(l){return l.id===a.s.t})[0]),rb=ORDER.indexOf(LOOT.filter(function(l){return l.id===b.s.t})[0]);return ra-rb||(a.s.label<b.s.label?-1:a.s.label>b.s.label?1:0)});
+      r.stops.sort(function(a,b){if(a.s.map!==b.s.map)return a.s.map==='h'?-1:1;var ra=ORDER.indexOf(LOOT.filter(function(l){return l.id===a.s.t})[0]),rb=ORDER.indexOf(LOOT.filter(function(l){return l.id===b.s.t})[0]);return ra-rb||(a.s.label<b.s.label?-1:a.s.label>b.s.label?1:0)});
       r.path=[S].concat(r.stops.map(function(x){return x.s})).concat([S]);
     });
     return {res:res,gold:goldRoute};
@@ -889,8 +911,10 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
 
     var html='';
     plan.res.forEach(function(r){
+      var both=r.stops.some(function(x){return x.s.map==='h'})&&r.stops.some(function(x){return x.s.map==='c'}),prevMap=null;
       var steps=r.stops.map(function(x){
-        return '<li><span class="tag">'+x.s.label+'</span><i class="sw" style="--c:var(--c-'+x.s.t+');margin-right:5px"></i>'+x.text+(x.note?' <span class="together">('+x.note+')</span>':'')+'</li>';
+        var sep='';if(both&&x.s.map!==prevMap){sep='<li class="gsep">'+(x.s.map==='h'?'Hangars first':'Then the compound')+'</li>';prevMap=x.s.map}
+        return sep+'<li><span class="tag">'+x.s.label+'</span><i class="sw" style="--c:var(--c-'+x.s.t+');margin-right:5px"></i>'+x.text+(x.note?' <span class="together">('+x.note+')</span>':'')+'</li>';
       });
       var body=r.stops.length?'<ul class="grabs">'+steps.join('')+'</ul>':'<div class="why">Nothing to grab. Help the others or grab the office safe.</div>';
       var warn=r.short.length?'<div class="why" style="color:var(--warn)">Nothing ticked on the maps for: '+r.short.join(', ')+'. Tick a room or area, or add one.</div>':'';
