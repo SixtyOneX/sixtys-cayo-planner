@@ -415,7 +415,6 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
       <button type="button" class="tool" data-mode="paintings"><i class="sw" style="--c:var(--c-paintings)"></i>Paintings</button>
       <button type="button" class="tool" data-mode="cash"><i class="sw" style="--c:var(--c-cash)"></i>Cash</button>
       
-      <button type="button" class="tool plain" id="r-match">Copy room counts up</button>
       <button type="button" class="tool plain" id="r-clear">Untick all</button>
       <button type="button" class="tool plain" id="r-reset">Reset rooms</button>
     </div>
@@ -429,7 +428,7 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
       <div class="map"><svg id="h-map" viewBox="130 50 560 600" role="img" aria-label="Hangar map with loot areas"></svg></div>
       <ul class="rside" id="h-rooms-r" aria-label="Hangar areas on the east side"></ul>
     </div>
-      <p class="hint" style="margin:0">Tick the rooms with loot and pick what's in each box. The P tags show who grabs each item. Tap a room on the map to tick it. Pick a loot button first to add loot where you tap. Compound loot is handed out before the hangars.</p>
+      <p class="hint" style="margin:0">Tick the rooms with loot and pick what's in each box. The P tags show who grabs each item. Tap a room on the map to tick it. Pick a loot button first to add loot where you tap. Compound loot is handed out before the hangars. Ticked loot is added to "What did you find?" by itself, and you can still type counts there.</p>
     </section>
     <div class="col col-r">
     <section aria-labelledby="h-result" aria-live="polite">
@@ -956,8 +955,9 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
     }
     else if(mode){R.spots.push({map:key,x:Math.round(p.x),y:Math.round(p.y),items:[mode],on:true})}
     else return;
-    roomsChanged();
+    mapEdited();
   }
+  function mapEdited(){roomsChanged();matchCounts()}
   function matchCounts(){
     var it=activeItems();
     LOOT.forEach(function(l){
@@ -971,9 +971,8 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
     document.querySelectorAll('.tool[data-mode]').forEach(function(b){b.setAttribute('aria-pressed','false');b.addEventListener('click',function(){setMode(b.getAttribute('data-mode'))})});
     $('r-map').addEventListener('click',function(e){mapClick(e,'c')});
     $('h-map').addEventListener('click',function(e){mapClick(e,'h')});
-    $('r-match').addEventListener('click',matchCounts);
-    $('r-clear').addEventListener('click',function(){R.spots.forEach(function(s){s.on=false});roomsChanged()});
-    $('r-reset').addEventListener('click',function(){rDefaults();roomsChanged()});
+    $('r-clear').addEventListener('click',function(){R.spots.forEach(function(s){s.on=false});mapEdited()});
+    $('r-reset').addEventListener('click',function(){rDefaults();mapEdited()});
     ['r-rooms','h-rooms'].forEach(function(bid){
     var box=$(bid);
     box.addEventListener('change',function(e){
@@ -981,7 +980,7 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
       e.stopPropagation();
       if(e.target.type==='checkbox')s.on=e.target.checked;
       else{s.items[+e.target.getAttribute('data-k')]=e.target.value;s.on=true}
-      roomsChanged();
+      mapEdited();
     });
     box.addEventListener('input',function(e){e.stopPropagation()});
     box.addEventListener('click',function(e){
@@ -990,7 +989,7 @@ section>h2,section>.plan-head h2,.payout>h2{padding-bottom:6px;border-bottom:2px
       if(act==='del')R.spots.splice(i,1);
       else if(act==='add'){s.items.push('cash');s.on=true}
       else if(act==='rmitem')s.items.splice(+b.getAttribute('data-k'),1);
-      roomsChanged();
+      mapEdited();
     });
     });
     renderRooms();
